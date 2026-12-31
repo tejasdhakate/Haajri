@@ -1,0 +1,12 @@
+{
+  "appId": "com.haajri.roji",
+  "appName": "Haajri",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#09090B"
+  }
+}
