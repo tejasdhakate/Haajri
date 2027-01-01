@@ -24,7 +24,7 @@ export const AdvanceDrawer: React.FC<AdvanceDrawerProps> = ({ open, onClose, wor
         <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-4">
           <div className="flex items-baseline gap-2">
             <IndianRupee className="h-5 w-5 text-[var(--text-tertiary)]" />
-            <input type="number" required min={1} inputMode="numeric" value={amount || ''} onChange={(e) => setAmount(Number(e.target.value) || 0)} className="w-full bg-transparent text-3xl font-semibold tabular focus:outline-none" />
+            <input type="text" required inputMode="numeric" placeholder="0" value={amount > 0 ? String(amount) : ''} onChange={(e) => setAmount(Number(e.target.value.replace(/[^0-9]/g, '').replace(/^0+(\d)/, '$1')) || 0)} className="w-full bg-transparent text-3xl font-semibold tabular placeholder:text-[var(--text-tertiary)] focus:outline-none" />
           </div>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {[500, 1000, 1500, 2000, 3000].map((p) => (

@@ -71,7 +71,7 @@ export const OtDrawer: React.FC<OtDrawerProps> = ({ open, onClose, worker, dateK
             </div>
           </>
         ) : (
-          <input type="number" inputMode="numeric" value={otFixedAmount || ''} onChange={(e) => setOtFixedAmount(Number(e.target.value) || 0)} placeholder="Fixed ₹ amount" className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-3 text-lg font-semibold tabular" />
+          <input type="text" inputMode="numeric" value={otFixedAmount > 0 ? String(otFixedAmount) : ''} onChange={(e) => setOtFixedAmount(Number(e.target.value.replace(/[^0-9]/g, '').replace(/^0+(\d)/, '$1')) || 0)} placeholder="Fixed ₹ amount" className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-3 text-lg font-semibold tabular placeholder:text-[var(--text-tertiary)]" />
         )}
 
         <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5 text-sm" />

@@ -48,7 +48,7 @@ export const AddWorkerDrawer: React.FC<AddWorkerDrawerProps> = ({ open, onClose,
         <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Name" className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-3 text-sm" />
         <input type="text" value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="Trade (Mason, Helper...)" className="w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5 text-sm" />
         <div className="grid grid-cols-2 gap-3">
-          <input type="number" required min={50} inputMode="numeric" value={dailyWage || ''} onChange={(e) => setDailyWage(Number(e.target.value) || 0)} placeholder="Daily Roji ₹" className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5 text-sm font-semibold tabular" />
+          <input type="text" required inputMode="numeric" value={dailyWage > 0 ? String(dailyWage) : ''} onChange={(e) => setDailyWage(Number(e.target.value.replace(/[^0-9]/g, '').replace(/^0+(\d)/, '$1')) || 0)} placeholder="Daily Roji ₹" className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-4 py-2.5 text-sm font-semibold tabular placeholder:text-[var(--text-tertiary)]" />
           <select value={otMult} onChange={(e) => setOtMult(Number(e.target.value))} className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] px-3 py-2.5 text-sm">
             <option value={1}>OT 1×</option>
             <option value={1.5}>OT 1.5×</option>

@@ -35,7 +35,7 @@ export const EditRojiDrawer: React.FC<EditRojiDrawerProps> = ({ open, onClose, w
           <p className="text-[11px] uppercase tracking-wider text-[var(--text-tertiary)]">New Roji / Day (Current: {formatINR(worker.dailyWage)})</p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl text-[var(--text-tertiary)]">₹</span>
-            <input type="number" inputMode="numeric" min={50} value={rate || ''} onChange={(e) => setRate(Number(e.target.value) || 0)} className="w-full bg-transparent text-4xl font-semibold tabular focus:outline-none" />
+            <input type="text" inputMode="numeric" placeholder="0" value={rate > 0 ? String(rate) : ''} onChange={(e) => setRate(Number(e.target.value.replace(/[^0-9]/g, '').replace(/^0+(\d)/, '$1')) || 0)} className="w-full bg-transparent text-4xl font-semibold tabular placeholder:text-[var(--text-tertiary)] focus:outline-none" />
           </div>
           <div className="mt-3 flex gap-1.5">
             {[-50, -20, 20, 50, 100].map((d) => (
