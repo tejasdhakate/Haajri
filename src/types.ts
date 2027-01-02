@@ -1,4 +1,4 @@
-export type AttendanceStatus = 'present' | 'half' | 'absent';
+export type AttendanceStatus = 'present' | 'half' | 'leave' | 'holiday' | 'absent';
 export type OtMode = 'multiplier' | 'fixed';
 
 export interface WageChange {
@@ -24,6 +24,7 @@ export interface Worker {
 export interface AttendanceRecord {
   status: AttendanceStatus;
   wageAtTime: number;
+  holidayPay?: number;
   otHours: number;
   otMode: OtMode;
   otMultiplier: number;
@@ -43,6 +44,7 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   shiftHours: number;
   defaultOtMultiplier: number;
+  defaultOtFixedAmount?: number;
   siteName: string;
   currency: string;
 }

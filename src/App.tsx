@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon, Pencil } from 'lucide-react';
 import { AppSettings, AppState, AttendanceStatus, OtMode, TabId, Worker } from './types';
 import { buildSeedState } from './data/seed';
 import { formatINR, getMonthKey, toDateKey } from './utils/calc';
@@ -63,6 +63,7 @@ export default function App() {
   const [detailWorker, setDetailWorker] = useState<Worker | null>(null);
   const [advanceWorker, setAdvanceWorker] = useState<Worker | null>(null);
   const [addWorkerOpen, setAddWorkerOpen] = useState(false);
+  const [editingWorker, setEditingWorker] = useState<Worker | null>(null);
 
   // PDF drawer state: open=true with pdfWorker=null => All-Workers Payroll PDF; with pdfWorker=Worker => Direct Payment Slip PDF
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -141,9 +142,11 @@ export default function App() {
   const handleMarkStatus = (workerId: string, status: AttendanceStatus) => {
     const w = state.workers.find((x) => x.id === workerId);
     if (!w) return;
+    const isLeave = status === 'leave' || status === 'absent';
     setState((prev) => {
       const dayMap = prev.attendance[selectedDate] || {};
       const ex = dayMap[workerId];
+      const useFixed = !ex && (prev.settings.defaultOtFixedAmount || 0) > 0;
       return {
         ...prev,
         attendance: {
@@ -153,10 +156,11 @@ export default function App() {
             [workerId]: {
               status,
               wageAtTime: ex?.wageAtTime || w.dailyWage,
-              otHours: status === 'absent' ? 0 : ex?.otHours || 0,
-              otMode: ex?.otMode || 'multiplier',
+              holidayPay: status === 'holiday' ? (ex?.holidayPay ?? 0) : 0,
+              otHours: isLeave ? 0 : ex?.otHours || 0,
+              otMode: ex?.otMode || (useFixed ? 'fixed' : 'multiplier'),
               otMultiplier: ex?.otMultiplier || w.defaultOtMultiplier,
-              otFixedAmount: status === 'absent' ? 0 : ex?.otFixedAmount || 0,
+              otFixedAmount: isLeave ? 0 : ex?.otFixedAmount || 0,
               note: ex?.note,
             },
           },
@@ -178,24 +182,29 @@ export default function App() {
     notify('Marked all pending workers Present');
   };
 
-  const handleSaveOt = (patch: { otHours: number; otMode: OtMode; otMultiplier: number; otFixedAmount: number; note?: string }) => {
+  const handleSaveOt = (patch: { otHours: number; otMode: OtMode; otMultiplier: number; otFixedAmount: number; holidayPay?: number; note?: string }) => {
     if (!otWorker) return;
     const target = otWorker;
     setState((prev) => {
       const dayMap = prev.attendance[selectedDate] || {};
       const ex = dayMap[target.id];
+      const nextStatus = ex?.status === 'absent' || ex?.status === 'leave' ? 'present' : ex?.status || 'present';
       return {
         ...prev,
         attendance: {
           ...prev.attendance,
           [selectedDate]: {
             ...dayMap,
-            [target.id]: { status: ex?.status === 'absent' ? 'present' : ex?.status || 'present', wageAtTime: ex?.wageAtTime || target.dailyWage, ...patch },
+            [target.id]: {
+              status: nextStatus,
+              wageAtTime: ex?.wageAtTime || target.dailyWage,
+              ...patch,
+            },
           },
         },
       };
     });
-    notify(`OT saved for ${target.name}`);
+    notify(`Saved for ${target.name}`);
   };
 
   const handleUpdateRoji = (workerId: string, newRate: number, scope: 'today_onward' | 'this_month', note?: string) => {
@@ -233,7 +242,14 @@ export default function App() {
                 <span className="h-2 w-2 rounded-full bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.75)]" />
                 <h1 className="text-[22px] font-semibold tracking-display">{title}</h1>
               </div>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{state.settings.siteName}</p>
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className="mt-0.5 inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-amber-500 transition-colors"
+              >
+                <span>{state.settings.siteName || 'Company / Site Name set karein'}</span>
+                <Pencil className="h-3 w-3 opacity-70" />
+              </button>
             </div>
             <button type="button" onClick={() => setState((p) => ({ ...p, settings: { ...p.settings, theme: p.settings.theme === 'dark' ? 'light' : 'dark' } }))} className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--surface)]">
               {state.settings.theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
@@ -245,7 +261,7 @@ export default function App() {
               <TodayView key="today" workers={state.workers} attendance={state.attendance} selectedDate={selectedDate} settings={state.settings} onSelectDate={(d) => { setSelectedDate(d); setSelectedMonth(getMonthKey(d)); }} onMarkStatus={handleMarkStatus} onMarkAllPresent={handleMarkAllPresent} onOpenOt={setOtWorker} onEditRoji={setRojiWorker} onOpenDetail={setDetailWorker} onOpenAddWorker={() => setAddWorkerOpen(true)} />
             )}
             {activeTab === 'workers' && (
-              <WorkersView key="workers" workers={state.workers} attendance={state.attendance} advances={state.advances} monthKey={selectedMonth} settings={state.settings} onEditRoji={setRojiWorker} onOpenDetail={setDetailWorker} onPaymentSlip={openPaymentSlip} onOpenAddWorker={() => setAddWorkerOpen(true)} />
+              <WorkersView key="workers" workers={state.workers} attendance={state.attendance} advances={state.advances} monthKey={selectedMonth} settings={state.settings} onEditRoji={setRojiWorker} onEditWorker={(w) => { setEditingWorker(w); setAddWorkerOpen(true); }} onOpenDetail={setDetailWorker} onPaymentSlip={openPaymentSlip} onOpenAddWorker={() => { setEditingWorker(null); setAddWorkerOpen(true); }} />
             )}
             {activeTab === 'hisaab' && (
               <HisaabView key="hisaab" workers={state.workers} attendance={state.attendance} advances={state.advances} monthKey={selectedMonth} settings={state.settings} onChangeMonth={setSelectedMonth} onAddAdvance={setAdvanceWorker} onExportCompanyPdf={openCompanyPdf} onPaymentSlip={openPaymentSlip} />
@@ -258,11 +274,18 @@ export default function App() {
       )}
 
       <BottomDock activeTab={activeTab} onChange={setActiveTab} unmarkedCount={unmarkedCount} />
-      <OtDrawer open={Boolean(otWorker)} onClose={() => setOtWorker(null)} worker={otWorker} dateKey={selectedDate} record={otWorker ? state.attendance[selectedDate]?.[otWorker.id] : undefined} shiftHours={state.settings.shiftHours} onSave={handleSaveOt} />
+      <OtDrawer open={Boolean(otWorker)} onClose={() => setOtWorker(null)} worker={otWorker} dateKey={selectedDate} record={otWorker ? state.attendance[selectedDate]?.[otWorker.id] : undefined} shiftHours={state.settings.shiftHours} defaultOtFixedAmount={state.settings.defaultOtFixedAmount || 0} onSave={handleSaveOt} />
       <EditRojiDrawer open={Boolean(rojiWorker)} onClose={() => setRojiWorker(null)} worker={rojiWorker} shiftHours={state.settings.shiftHours} selectedDate={selectedDate} onUpdateRoji={handleUpdateRoji} />
-      <AddWorkerDrawer open={addWorkerOpen} onClose={() => setAddWorkerOpen(false)} defaultOtMultiplier={state.settings.defaultOtMultiplier} onAdd={(w) => { setState((p) => ({ ...p, workers: [...p.workers, w] })); notify(`${w.name} added`); }} />
+      <AddWorkerDrawer
+        open={addWorkerOpen}
+        onClose={() => { setAddWorkerOpen(false); setEditingWorker(null); }}
+        defaultOtMultiplier={state.settings.defaultOtMultiplier}
+        editingWorker={editingWorker}
+        onAdd={(w) => { setState((p) => ({ ...p, workers: [...p.workers, w] })); notify(`${w.name} added`); }}
+        onUpdate={(updated) => { setState((p) => ({ ...p, workers: p.workers.map((x) => (x.id === updated.id ? updated : x)) })); notify(`${updated.name} updated`); }}
+      />
       <AdvanceDrawer open={Boolean(advanceWorker)} onClose={() => setAdvanceWorker(null)} worker={advanceWorker} selectedDate={selectedDate} onAddAdvance={(wid, amt, dt, note) => { setState((p) => ({ ...p, advances: [...p.advances, { id: `adv-${Date.now()}`, workerId: wid, amount: amt, date: dt, note }] })); notify(`Advance ${formatINR(amt)} saved`); }} />
-      <WorkerDetailDrawer open={Boolean(detailWorker)} onClose={() => setDetailWorker(null)} worker={detailWorker} monthKey={selectedMonth} attendance={state.attendance} advances={state.advances} settings={state.settings} onEditRoji={setRojiWorker} onAddAdvance={setAdvanceWorker} onPaymentSlip={openPaymentSlip} />
+      <WorkerDetailDrawer open={Boolean(detailWorker)} onClose={() => setDetailWorker(null)} worker={detailWorker} monthKey={selectedMonth} attendance={state.attendance} advances={state.advances} settings={state.settings} onEditRoji={setRojiWorker} onEditWorker={(w) => { setEditingWorker(w); setAddWorkerOpen(true); }} onAddAdvance={setAdvanceWorker} onPaymentSlip={openPaymentSlip} />
       <PdfExportDrawer open={pdfOpen} onClose={() => setPdfOpen(false)} worker={pdfWorker} workers={state.workers} attendance={state.attendance} advances={state.advances} settings={state.settings} monthKey={selectedMonth} onNotify={(m) => notify(m)} />
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 

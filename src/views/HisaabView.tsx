@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, FileDown, FileText, ChevronDown, Wallet } from 'lucide-react';
 import { AdvanceEntry, AppSettings, AttendanceData, Worker } from '../types';
-import { formatINR, formatMonthLabel, getInitials, getWorkerMonthSummary, shiftMonth } from '../utils/calc';
+import { formatINR, formatMonthLabel, formatOtDays, getInitials, getOtDays, getWorkerMonthSummary, shiftMonth } from '../utils/calc';
 
 interface HisaabViewProps {
   workers: Worker[];
@@ -80,7 +80,10 @@ export const HisaabView: React.FC<HisaabViewProps> = ({
 
         <div className="col-span-12 sm:col-span-6 grid grid-cols-2 gap-3">
           <div className="bento-card rounded-[22px] p-4"><span className="text-[11px] text-[var(--text-tertiary)]">Base Wages</span><p className="mt-1.5 text-xl font-semibold tabular">{formatINR(totals.base)}</p></div>
-          <div className="bento-card rounded-[22px] p-4"><span className="text-[11px] text-[var(--text-tertiary)]">OT ({totals.otHrs}h)</span><p className="mt-1.5 text-xl font-semibold text-amber-500 tabular">+{formatINR(totals.ot)}</p></div>
+          <div className="bento-card rounded-[22px] p-3.5 flex flex-col justify-between">
+            <span className="text-[11px] text-[var(--text-tertiary)]">OT ({totals.otHrs}h · {getOtDays(totals.otHrs, settings.shiftHours)}d)</span>
+            <p className="mt-1.5 text-xl font-semibold text-amber-500 tabular">+{formatINR(totals.ot)}</p>
+          </div>
           <div className="bento-card col-span-2 rounded-[22px] p-4 flex items-center justify-between">
             <div><span className="text-[11px] text-[var(--text-tertiary)]">Total Advances (Kharchi)</span><p className="text-lg font-semibold text-rose-500 tabular">−{formatINR(totals.adv)}</p></div>
             <Wallet className="h-5 w-5 text-[var(--text-tertiary)]" />
@@ -98,7 +101,7 @@ export const HisaabView: React.FC<HisaabViewProps> = ({
                   <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${worker.accentHue} border border-[var(--border-hairline)] text-xs font-semibold`}>{getInitials(worker.name)}</div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{worker.name}</p>
-                    <p className="truncate text-xs text-[var(--text-secondary)] tabular">{sum.effectiveDays}d · {sum.otHours}h OT · <span className="font-semibold text-[var(--text-primary)]">{formatINR(sum.netPay)}</span></p>
+                    <p className="truncate text-xs text-[var(--text-secondary)] tabular">{sum.effectiveDays}d · {sum.otHours}h ({formatOtDays(sum.otHours, settings.shiftHours)}) OT · <span className="font-semibold text-[var(--text-primary)]">{formatINR(sum.netPay)}</span></p>
                   </div>
                 </button>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -122,7 +125,7 @@ export const HisaabView: React.FC<HisaabViewProps> = ({
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40">
                     <div className="p-4 space-y-3 text-xs">
                       <div className="grid grid-cols-3 gap-2">
-                        <div><p className="text-[var(--text-tertiary)]">Attendance</p><p className="font-semibold tabular">{sum.present}P · {sum.half}H · {sum.absent}A</p></div>
+                        <div><p className="text-[var(--text-tertiary)]">Attendance</p><p className="font-semibold tabular">{sum.present}P · {sum.half}H · {sum.leave}L · {sum.holiday}Hol</p></div>
                         <div><p className="text-[var(--text-tertiary)]">Base Pay</p><p className="font-semibold tabular">{formatINR(sum.basePay)}</p></div>
                         <div><p className="text-[var(--text-tertiary)]">OT Pay</p><p className="font-semibold text-amber-500 tabular">+{formatINR(sum.otPay)}</p></div>
                       </div>

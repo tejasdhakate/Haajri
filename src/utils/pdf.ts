@@ -4,7 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AdvanceEntry, AppSettings, AttendanceData, Worker } from '../types';
-import { formatShortDate, getDayTotal, getOtAmount, getWorkerRangeSummary } from './calc';
+import { formatOtDays, formatShortDate, getDayTotal, getOtAmount, getWorkerRangeSummary } from './calc';
 
 export type PeriodPreset = '1m' | '3m' | '6m' | '12m' | 'all' | 'custom';
 
@@ -76,22 +76,54 @@ export function computePeriodRange(
   };
 }
 
-async function saveOrSharePdf(doc: jsPDF, filename: string, shareTitle: string, shareText: string) {
+async function saveOrSharePdf(
+  doc: jsPDF,
+  filename: string,
+  shareTitle: string,
+  shareText: string,
+  mode: 'download' | 'share' = 'download'
+) {
   if (Capacitor.isNativePlatform()) {
     const dataUri = doc.output('datauristring');
     const base64 = dataUri.split(',')[1];
-    const saved = await Filesystem.writeFile({
-      path: filename,
+
+    if (mode === 'share') {
+      const saved = await Filesystem.writeFile({
+        path: filename,
+        data: base64,
+        directory: Directory.Cache,
+      });
+      await Share.share({
+        title: shareTitle,
+        text: shareText,
+        url: saved.uri,
+        dialogTitle: 'Share PDF',
+      });
+      return filename;
+    }
+
+    const nativeBridge = (
+      window as unknown as {
+        AndroidPdfDownloader?: { savePdf: (fileName: string, base64Data: string) => string };
+      }
+    ).AndroidPdfDownloader;
+
+    if (nativeBridge && typeof nativeBridge.savePdf === 'function') {
+      const result = nativeBridge.savePdf(filename, base64);
+      if (result && result.startsWith('OK:')) {
+        return result.slice(3);
+      }
+      throw new Error(result || 'Download failed');
+    }
+
+    const folderPath = `Haajri/${filename}`;
+    await Filesystem.writeFile({
+      path: folderPath,
       data: base64,
-      directory: Directory.Cache,
+      directory: Directory.Documents,
+      recursive: true,
     });
-    await Share.share({
-      title: shareTitle,
-      text: shareText,
-      url: saved.uri,
-      dialogTitle: 'Save or Share PDF',
-    });
-    return filename;
+    return `Documents/${folderPath}`;
   }
   doc.save(filename);
   return filename;
@@ -117,7 +149,8 @@ export async function exportCompanyPayrollPdf(
   workers: Worker[],
   attendance: AttendanceData,
   advances: AdvanceEntry[],
-  settings: AppSettings
+  settings: AppSettings,
+  mode: 'download' | 'share' = 'download'
 ): Promise<string> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -194,13 +227,13 @@ export async function exportCompanyPayrollPdf(
 
   autoTable(doc, {
     startY: startY + 28,
-    head: [['Worker', 'Trade', 'Roji', 'Days (P/H/A)', 'OT Hrs', 'Base Pay', 'OT Pay', 'Advance', 'Net Pay']],
+    head: [['Worker', 'Trade', 'Roji', 'Days (P/H/L/Hol)', 'OT (H | D)', 'Base Pay', 'OT Pay', 'Advance', 'Net Pay']],
     body: summaries.map(({ worker, sum }) => [
       worker.name,
       worker.trade,
       formatPdfMoney(worker.dailyWage),
-      `${sum.effectiveDays} (${sum.present}/${sum.half}/${sum.absent})`,
-      `${sum.otHours}h`,
+      `${sum.effectiveDays} (${sum.present}/${sum.half}/${sum.leave}/${sum.holiday})`,
+      `${sum.otHours}h | ${formatOtDays(sum.otHours, settings.shiftHours)}`,
       formatPdfMoney(sum.basePay),
       formatPdfMoney(sum.otPay),
       sum.advanceTotal > 0 ? formatPdfMoney(-sum.advanceTotal) : '-',
@@ -212,7 +245,7 @@ export async function exportCompanyPayrollPdf(
         '',
         '',
         `${totals.days} d`,
-        `${totals.otHrs}h`,
+        `${totals.otHrs}h | ${formatOtDays(totals.otHrs, settings.shiftHours)}`,
         formatPdfMoney(totals.base),
         formatPdfMoney(totals.otPay),
         formatPdfMoney(-totals.adv),
@@ -243,7 +276,7 @@ export async function exportCompanyPayrollPdf(
 
   addFooter(doc, settings.siteName || 'Haajri');
   const filename = `haajri-payroll-${range.fileSlug}.pdf`;
-  return saveOrSharePdf(doc, filename, 'Haajri Payroll Report', `${settings.siteName} — ${range.label}`);
+  return saveOrSharePdf(doc, filename, 'Haajri Payroll Report', `${settings.siteName} — ${range.label}`, mode);
 }
 
 /** 2. Direct Individual Worker Payment Slip PDF */
@@ -252,7 +285,8 @@ export async function exportWorkerPaymentSlipPdf(
   range: PeriodRange,
   attendance: AttendanceData,
   advances: AdvanceEntry[],
-  settings: AppSettings
+  settings: AppSettings,
+  mode: 'download' | 'share' = 'download'
 ): Promise<string> {
   const sum = getWorkerRangeSummary(worker, range.startDate, range.endDate, attendance, advances, settings);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -315,8 +349,8 @@ export async function exportWorkerPaymentSlipPdf(
     startY: y,
     head: [['EARNINGS / COMPONENT', 'DETAILS', 'AMOUNT']],
     body: [
-      ['Base Attendance Wages', `${sum.present} Full Days + ${sum.half} Half Days (${sum.absent} Absent)`, formatPdfMoney(sum.basePay)],
-      ['Overtime (OT) Bonus', `${sum.otHours} total OT hours`, formatPdfMoney(sum.otPay)],
+      ['Base Attendance Wages', `${sum.present} Full + ${sum.half} Half (${sum.leave} Leave, ${sum.holiday} Hol)`, formatPdfMoney(sum.basePay)],
+      ['Overtime (OT) Bonus', `${sum.otHours} hrs (${formatOtDays(sum.otHours, settings.shiftHours)})`, formatPdfMoney(sum.otPay)],
       ['Gross Earnings', 'Base + Overtime', formatPdfMoney(sum.grossPay)],
       ['Less: Advances / Kharchi', `${sum.matchedAdvances.length} advance entries`, formatPdfMoney(-sum.advanceTotal)],
     ],
@@ -351,14 +385,21 @@ export async function exportWorkerPaymentSlipPdf(
     body:
       sum.entries.length > 0
         ? sum.entries.map(({ date, record }) => {
-            const label = record.status === 'present' ? 'Full Day' : record.status === 'half' ? 'Half Day' : 'Absent';
+            const label =
+              record.status === 'present'
+                ? 'Full Day'
+                : record.status === 'half'
+                ? 'Half Day'
+                : record.status === 'holiday'
+                ? 'Holiday'
+                : 'Leave';
             const otAmt = getOtAmount(record, worker.dailyWage, settings.shiftHours);
             const total = getDayTotal(record, worker.dailyWage, settings.shiftHours);
             return [
               date,
               label,
               formatPdfMoney(record.wageAtTime || worker.dailyWage),
-              record.otHours > 0 ? `${record.otHours}h` : '-',
+              record.otHours > 0 ? `${record.otHours}h (${formatOtDays(record.otHours, settings.shiftHours)})` : '-',
               otAmt > 0 ? formatPdfMoney(otAmt) : '-',
               formatPdfMoney(total),
               record.note || '',
@@ -418,5 +459,5 @@ export async function exportWorkerPaymentSlipPdf(
   addFooter(doc, settings.siteName || 'Haajri');
   const safeName = worker.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const filename = `payment-slip-${safeName}-${range.fileSlug}.pdf`;
-  return saveOrSharePdf(doc, filename, `Payment Slip — ${worker.name}`, `${worker.name} payment slip (${range.label}): ${formatPdfMoney(sum.netPay)}`);
+  return saveOrSharePdf(doc, filename, `Payment Slip — ${worker.name}`, `${worker.name} payment slip (${range.label}): ${formatPdfMoney(sum.netPay)}`, mode);
 }

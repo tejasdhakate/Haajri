@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { FileDown, Loader2, CalendarRange } from 'lucide-react';
+import { FileDown, Loader2, CalendarRange, Share2 } from 'lucide-react';
 import { Drawer } from './Drawer';
 import { AdvanceEntry, AppSettings, AttendanceData, Worker } from '../types';
-import { formatINR, getWorkerRangeSummary, toDateKey } from '../utils/calc';
+import { formatINR, formatOtDays, getWorkerRangeSummary, toDateKey } from '../utils/calc';
 import {
   computePeriodRange,
   exportCompanyPayrollPdf,
@@ -79,19 +79,19 @@ export const PdfExportDrawer: React.FC<PdfExportDrawerProps> = ({
     );
   }, [worker, workers, range, attendance, advances, settings]);
 
-  const handleExport = async () => {
+  const handleExport = async (mode: 'download' | 'share' = 'download') => {
     try {
       setExporting(true);
       if (worker) {
-        const fn = await exportWorkerPaymentSlipPdf(worker, range, attendance, advances, settings);
-        onNotify(`Payment slip ready: ${fn}`);
+        const fn = await exportWorkerPaymentSlipPdf(worker, range, attendance, advances, settings, mode);
+        onNotify(mode === 'download' ? `Downloads me save ho gayi: ${fn}` : `Sharing slip: ${fn}`);
       } else {
-        const fn = await exportCompanyPayrollPdf(range, workers, attendance, advances, settings);
-        onNotify(`Payroll PDF ready: ${fn}`);
+        const fn = await exportCompanyPayrollPdf(range, workers, attendance, advances, settings, mode);
+        onNotify(mode === 'download' ? `Downloads me save ho gayi: ${fn}` : `Sharing payroll: ${fn}`);
       }
       onClose();
     } catch {
-      onNotify('PDF generate nahi ho paya — dobara try karein');
+      onNotify(mode === 'download' ? 'PDF save nahi hua — storage check karein' : 'PDF share failed');
     } finally {
       setExporting(false);
     }
@@ -168,8 +168,12 @@ export const PdfExportDrawer: React.FC<PdfExportDrawerProps> = ({
               <p className="text-sm font-semibold text-[var(--text-primary)] tabular">{preview.days}</p>
             </div>
             <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-hairline)] p-2">
-              <p className="text-[10px] text-[var(--text-tertiary)]">OT Hrs</p>
-              <p className="text-sm font-semibold text-amber-600 dark:text-amber-400 tabular">{preview.otHours}h</p>
+              <p className="text-[10px] text-[var(--text-tertiary)]">OT (H | D)</p>
+              <div className="mt-0.5 flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 tabular">
+                <span>{preview.otHours}h</span>
+                <span className="h-3 w-px bg-[var(--border-hairline)]" />
+                <span>{formatOtDays(preview.otHours, settings.shiftHours)}</span>
+              </div>
             </div>
             <div className="rounded-xl bg-[var(--surface)] border border-[var(--border-hairline)] p-2">
               <p className="text-[10px] text-[var(--text-tertiary)]">Advance</p>
@@ -184,25 +188,37 @@ export const PdfExportDrawer: React.FC<PdfExportDrawerProps> = ({
           </div>
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.97 }}
-          disabled={exporting}
-          onClick={handleExport}
-          className="w-full h-12 flex items-center justify-center gap-2 rounded-2xl bg-amber-500 text-sm font-semibold text-zinc-950 shadow-[0_8px_24px_-8px_rgba(245,158,11,0.55)] hover:bg-amber-400 disabled:opacity-60"
-        >
-          {exporting ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>PDF Ban Raha Hai...</span>
-            </>
-          ) : (
-            <>
-              <FileDown strokeWidth={1.8} className="h-4 w-4" />
-              <span>{worker ? 'Download Payment Slip PDF' : 'Download Payroll PDF'}</span>
-            </>
-          )}
-        </motion.button>
+        <div className="flex items-center gap-2.5">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            disabled={exporting}
+            onClick={() => handleExport('download')}
+            className="flex-1 h-12 flex items-center justify-center gap-2 rounded-2xl bg-amber-500 text-sm font-semibold text-zinc-950 shadow-[0_8px_24px_-8px_rgba(245,158,11,0.55)] hover:bg-amber-400 disabled:opacity-60"
+          >
+            {exporting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Saving PDF...</span>
+              </>
+            ) : (
+              <>
+                <FileDown strokeWidth={1.8} className="h-4 w-4" />
+                <span>{worker ? 'Download Payment Slip PDF' : 'Download Payroll PDF'}</span>
+              </>
+            )}
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            disabled={exporting}
+            onClick={() => handleExport('share')}
+            aria-label="Share PDF"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-primary)] hover:border-amber-500/45 disabled:opacity-60"
+          >
+            <Share2 strokeWidth={1.6} className="h-4 w-4" />
+          </motion.button>
+        </div>
       </div>
     </Drawer>
   );

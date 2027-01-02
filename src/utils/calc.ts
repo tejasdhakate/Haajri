@@ -1,8 +1,41 @@
-import { AdvanceEntry, AppSettings, AttendanceData, AttendanceRecord, Worker } from '../types';
+import { AdvanceEntry, AppSettings, AttendanceData, AttendanceRecord, AttendanceStatus, Worker } from '../types';
 
 export function formatINR(amount: number): string {
-  const rounded = Math.round(amount);
+  const n = Number(amount);
+  const rounded = Number.isFinite(n) ? Math.round(n) : 0;
   return '₹' + rounded.toLocaleString('en-IN');
+}
+
+export function isNonWorkingStatus(status: AttendanceStatus | undefined): boolean {
+  return status === 'leave' || status === 'holiday' || status === 'absent';
+}
+
+export function getOtDays(otHours: number, shiftHours: number): number {
+  const h = Number(otHours) || 0;
+  const s = Number(shiftHours) || 8;
+  if (h <= 0 || s <= 0) return 0;
+  return Math.round((h / s) * 100) / 100;
+}
+
+export function formatOtDays(otHours: number, shiftHours: number): string {
+  const d = getOtDays(otHours, shiftHours);
+  if (d === 0) return '0d';
+  return `${Number(d.toFixed(2))}d`;
+}
+
+export function getStatusLabel(status: AttendanceStatus): string {
+  switch (status) {
+    case 'present':
+      return 'Full Day';
+    case 'half':
+      return 'Half Day';
+    case 'holiday':
+      return 'Holiday';
+    case 'leave':
+    case 'absent':
+    default:
+      return 'Leave';
+  }
 }
 
 export function getOtAmount(
@@ -11,18 +44,21 @@ export function getOtAmount(
   shiftHours: number
 ): number {
   if (!record) return 0;
-  if (record.otMode === 'fixed') return Math.max(0, record.otFixedAmount || 0);
-  if ((record.otHours || 0) <= 0) return 0;
-  const baseWage = record.wageAtTime || dailyWage;
-  const hourly = shiftHours > 0 ? baseWage / shiftHours : 0;
-  return Math.round(hourly * record.otHours * (record.otMultiplier || 1));
+  if (record.otMode === 'fixed') return Math.max(0, Number(record.otFixedAmount) || 0);
+  const hrs = Number(record.otHours) || 0;
+  if (hrs <= 0) return 0;
+  const baseWage = Number(record.wageAtTime) || Number(dailyWage) || 0;
+  const shift = Number(shiftHours) || 8;
+  const hourly = shift > 0 ? baseWage / shift : 0;
+  return Math.round(hourly * hrs * (Number(record.otMultiplier) || 1));
 }
 
 export function getBasePay(record: AttendanceRecord | undefined, fallbackWage: number): number {
   if (!record) return 0;
-  const wage = record.wageAtTime || fallbackWage;
+  const wage = Number(record.wageAtTime) || Number(fallbackWage) || 0;
   if (record.status === 'present') return wage;
   if (record.status === 'half') return Math.round(wage * 0.5);
+  if (record.status === 'holiday') return Math.max(0, Number(record.holidayPay) || 0);
   return 0;
 }
 
@@ -106,7 +142,8 @@ export function getWorkerRangeSummary(
 
   let present = 0;
   let half = 0;
-  let absent = 0;
+  let leave = 0;
+  let holiday = 0;
   let otHours = 0;
   let basePay = 0;
   let otPay = 0;
@@ -116,33 +153,38 @@ export function getWorkerRangeSummary(
     .filter(([d]) => inRange(d))
     .sort(([a], [b]) => a.localeCompare(b))
     .forEach(([dateKey, dayMap]) => {
-      const rec = dayMap[worker.id];
+      const rec = dayMap?.[worker.id];
       if (!rec) return;
       entries.push({ date: dateKey, record: rec });
       if (rec.status === 'present') present++;
       else if (rec.status === 'half') half++;
-      else if (rec.status === 'absent') absent++;
+      else if (rec.status === 'holiday') holiday++;
+      else if (rec.status === 'leave' || rec.status === 'absent') leave++;
       basePay += getBasePay(rec, worker.dailyWage);
-      otHours += rec.otHours || 0;
+      otHours += Number(rec.otHours) || 0;
       otPay += getOtAmount(rec, worker.dailyWage, settings.shiftHours);
     });
 
   const matchedAdvances = advances
-    .filter((a) => a.workerId === worker.id && inRange(a.date))
+    .filter((a) => a && a.workerId === worker.id && inRange(a.date))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const advanceTotal = matchedAdvances.reduce((sum, a) => sum + a.amount, 0);
+  const advanceTotal = matchedAdvances.reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
   const grossPay = basePay + otPay;
   const netPay = grossPay - advanceTotal;
+  const otDays = getOtDays(otHours, settings.shiftHours);
 
   return {
     entries,
     matchedAdvances,
     present,
     half,
-    absent,
+    leave,
+    holiday,
+    absent: leave,
     effectiveDays: present + half * 0.5,
     otHours,
+    otDays,
     basePay,
     otPay,
     grossPay,

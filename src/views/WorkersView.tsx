@@ -11,6 +11,7 @@ interface WorkersViewProps {
   monthKey: string;
   settings: AppSettings;
   onEditRoji: (w: Worker) => void;
+  onEditWorker?: (w: Worker) => void;
   onOpenDetail: (w: Worker) => void;
   onPaymentSlip: (w: Worker) => void;
   onOpenAddWorker: () => void;
@@ -23,6 +24,7 @@ export const WorkersView: React.FC<WorkersViewProps> = ({
   monthKey,
   settings,
   onEditRoji,
+  onEditWorker,
   onOpenDetail,
   onPaymentSlip,
   onOpenAddWorker,
@@ -57,7 +59,7 @@ export const WorkersView: React.FC<WorkersViewProps> = ({
                 </div>
               </button>
               <div className="flex items-center gap-1.5 shrink-0">
-                <button type="button" onClick={() => onEditRoji(w)} className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-primary)]" title="Edit Roji">
+                <button type="button" onClick={() => (onEditWorker ? onEditWorker(w) : onEditRoji(w))} className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-primary)]" title="Edit Worker">
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button type="button" onClick={() => onPaymentSlip(w)} className="inline-flex h-9 items-center gap-1 rounded-xl border border-amber-500/35 bg-amber-500/12 px-2.5 text-[11px] font-semibold text-amber-500" title="Payment Slip PDF">

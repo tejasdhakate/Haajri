@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Clock3, CheckCheck, Search, Pencil, UserPlus } from 'lucide-react';
 import { AppSettings, AttendanceData, AttendanceStatus, Worker } from '../types';
-import { addDays, formatINR, formatShortDate, getDayTotal, getInitials, getOtAmount, parseDateKey, toDateKey } from '../utils/calc';
+import { addDays, formatINR, formatShortDate, getDayTotal, getInitials, getOtAmount, getOtDays, parseDateKey, toDateKey } from '../utils/calc';
 
 interface TodayViewProps {
   workers: Worker[];
@@ -38,21 +38,23 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const weekStrip = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(selectedDate, i - 3)), [selectedDate]);
 
   const stats = useMemo(() => {
-    let present = 0, half = 0, absent = 0, unmarked = 0, otHours = 0, otPay = 0, basePay = 0;
+    let present = 0, half = 0, leave = 0, holiday = 0, unmarked = 0, otHours = 0, otPay = 0, basePay = 0;
     activeWorkers.forEach((w) => {
       const rec = dayRecords[w.id];
       if (!rec) { unmarked++; return; }
       if (rec.status === 'present') present++;
       else if (rec.status === 'half') half++;
-      else absent++;
+      else if (rec.status === 'holiday') holiday++;
+      else leave++;
       const total = getDayTotal(rec, w.dailyWage, settings.shiftHours);
       const ot = getOtAmount(rec, w.dailyWage, settings.shiftHours);
       otPay += ot;
       basePay += total - ot;
-      otHours += rec.otHours || 0;
+      otHours += Number(rec.otHours) || 0;
     });
     const marked = activeWorkers.length - unmarked;
-    return { present, half, absent, unmarked, otHours, otPay, basePay, totalPay: basePay + otPay, marked, pct: activeWorkers.length ? Math.round((marked / activeWorkers.length) * 100) : 0 };
+    const otDays = getOtDays(otHours, settings.shiftHours);
+    return { present, half, leave, holiday, absent: leave, unmarked, otHours, otDays, otPay, basePay, totalPay: basePay + otPay, marked, pct: activeWorkers.length ? Math.round((marked / activeWorkers.length) * 100) : 0 };
   }, [activeWorkers, dayRecords, settings.shiftHours]);
 
   const filtered = useMemo(
@@ -92,20 +94,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
 
         <div className="col-span-12 sm:col-span-5 grid grid-cols-2 gap-3">
-          {[
-            { label: 'Present', val: stats.present, dot: 'bg-emerald-500' },
-            { label: 'Overtime', val: `${stats.otHours}h`, cls: 'text-amber-500' },
-            { label: 'Half Day', val: stats.half, dot: 'bg-amber-500' },
-            { label: 'Absent', val: stats.absent, dot: 'bg-rose-500' },
-          ].map((c) => (
-            <div key={c.label} className="bento-card rounded-[22px] p-4 flex flex-col justify-between">
-              <span className="text-[11px] text-[var(--text-tertiary)]">{c.label}</span>
-              <div className="mt-1.5 flex items-baseline justify-between">
-                <span className={`text-2xl font-semibold tabular ${c.cls || ''}`}>{c.val}</span>
-                {c.dot && <span className={`h-2 w-2 rounded-full ${c.dot}`} />}
+          <div className="bento-card rounded-[22px] p-4 flex flex-col justify-between">
+            <span className="text-[11px] text-[var(--text-tertiary)]">Present</span>
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular">{stats.present}</span>
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            </div>
+          </div>
+          <div className="bento-card rounded-[22px] p-3.5 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-[var(--text-tertiary)]">Overtime</span>
+              {stats.otPay > 0 ? (
+                <span className="text-[10px] font-semibold text-amber-500 tabular">+{formatINR(stats.otPay)}</span>
+              ) : (
+                <Clock3 className="h-3.5 w-3.5 text-amber-500" />
+              )}
+            </div>
+            <div className="mt-1.5 grid grid-cols-2 items-end gap-2">
+              <div>
+                <p className="text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">Hours</p>
+                <p className="text-lg leading-tight font-semibold text-amber-500 tabular">{stats.otHours}h</p>
+              </div>
+              <div className="border-l border-[var(--border-hairline)] pl-2">
+                <p className="text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">Days</p>
+                <p className="text-lg leading-tight font-semibold tabular">{stats.otDays}d</p>
               </div>
             </div>
-          ))}
+          </div>
+          <div className="bento-card rounded-[22px] p-4 flex flex-col justify-between">
+            <span className="text-[11px] text-[var(--text-tertiary)]">Half Day</span>
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular">{stats.half}</span>
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+            </div>
+          </div>
+          <div className="bento-card rounded-[22px] p-4 flex flex-col justify-between">
+            <span className="text-[11px] text-[var(--text-tertiary)]">Leave / Hol</span>
+            <div className="mt-1.5 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular">{stats.leave}<span className="text-sm font-medium text-sky-500">/{stats.holiday}</span></span>
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -157,20 +186,55 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     </button>
                   </div>
                 </div>
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="flex flex-1 rounded-2xl bg-[var(--surface-subtle)] p-1 border border-[var(--border-hairline)]">
-                    {(['present', 'half', 'absent'] as AttendanceStatus[]).map((s) => {
-                      const active = rec?.status === s;
-                      const cls = s === 'present' ? 'bg-emerald-500/18 border-emerald-500/35 text-emerald-500' : s === 'half' ? 'bg-amber-500/18 border-amber-500/35 text-amber-500' : 'bg-rose-500/18 border-rose-500/35 text-rose-500';
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {(['present', 'half', 'leave', 'holiday'] as AttendanceStatus[]).map((s) => {
+                      const active = rec?.status === s || (s === 'leave' && rec?.status === 'absent');
+                      const cls =
+                        s === 'present'
+                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-500'
+                          : s === 'half'
+                          ? 'bg-amber-500/20 border-amber-500/45 text-amber-500'
+                          : s === 'holiday'
+                          ? 'bg-sky-500/20 border-sky-500/45 text-sky-500'
+                          : 'bg-rose-500/20 border-rose-500/45 text-rose-500';
+                      const label = s === 'present' ? 'P' : s === 'half' ? 'H' : s === 'holiday' ? 'Hol' : 'L';
                       return (
-                        <button key={s} type="button" onClick={() => onMarkStatus(worker.id, s)} className={`flex-1 rounded-xl py-1.5 text-xs font-semibold border ${active ? cls : 'border-transparent text-[var(--text-secondary)]'}`}>
-                          {s === 'present' ? 'P' : s === 'half' ? 'H' : 'A'}
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => onMarkStatus(worker.id, s)}
+                          aria-label={s}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[10.5px] font-semibold transition-colors ${
+                            active
+                              ? cls
+                              : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {label}
                         </button>
                       );
                     })}
                   </div>
-                  <button type="button" onClick={() => onOpenOt(worker)} className={`inline-flex h-[38px] items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold tabular ${otAmt > 0 ? 'border-amber-500/40 bg-amber-500/15 text-amber-500' : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]'}`}>
-                    <Clock3 className="h-3.5 w-3.5" /> {otAmt > 0 ? `${rec?.otHours}h · +${formatINR(otAmt)}` : '+ OT'}
+                  <button
+                    type="button"
+                    onClick={() => onOpenOt(worker)}
+                    className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold tabular transition-colors ${
+                      otAmt > 0
+                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-500'
+                        : rec?.status === 'holiday' && (rec.holidayPay || 0) > 0
+                        ? 'border-sky-500/45 bg-sky-500/15 text-sky-400'
+                        : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                    {otAmt > 0 && (rec?.otHours || 0) > 0
+                      ? `${rec?.otHours}h · +${formatINR(otAmt)}`
+                      : otAmt > 0
+                      ? `OT +${formatINR(otAmt)}`
+                      : rec?.status === 'holiday'
+                      ? 'Edit Hol/OT'
+                      : '+ OT'}
                   </button>
                 </div>
               </motion.div>

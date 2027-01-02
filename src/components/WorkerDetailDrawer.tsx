@@ -14,6 +14,7 @@ interface WorkerDetailDrawerProps {
   advances: AdvanceEntry[];
   settings: AppSettings;
   onEditRoji: (w: Worker) => void;
+  onEditWorker?: (w: Worker) => void;
   onAddAdvance: (w: Worker) => void;
   onPaymentSlip: (w: Worker) => void;
 }
@@ -27,6 +28,7 @@ export const WorkerDetailDrawer: React.FC<WorkerDetailDrawerProps> = ({
   advances,
   settings,
   onEditRoji,
+  onEditWorker,
   onAddAdvance,
   onPaymentSlip,
 }) => {
@@ -54,8 +56,9 @@ export const WorkerDetailDrawer: React.FC<WorkerDetailDrawerProps> = ({
             <p className="text-lg font-semibold tabular">{sum.effectiveDays}</p>
           </div>
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
-            <p className="text-[10px] text-[var(--text-tertiary)]">OT</p>
-            <p className="text-lg font-semibold text-amber-500 tabular">{sum.otHours}h</p>
+            <p className="text-[10px] text-[var(--text-tertiary)]">OT (H | D)</p>
+            <p className="text-sm font-semibold text-amber-500 tabular leading-tight mt-0.5">{sum.otHours}h | {sum.otDays}d</p>
+            {sum.otPay > 0 && <p className="text-[10px] text-amber-400 tabular">+{formatINR(sum.otPay)}</p>}
           </div>
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-2.5">
             <p className="text-[10px] text-[var(--text-tertiary)]">Net</p>
@@ -72,18 +75,25 @@ export const WorkerDetailDrawer: React.FC<WorkerDetailDrawerProps> = ({
                 ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/30 font-semibold'
                 : rec?.status === 'half'
                 ? 'bg-amber-500/20 text-amber-500 border-amber-500/30 font-semibold'
-                : rec?.status === 'absent'
+                : rec?.status === 'holiday'
+                ? 'bg-sky-500/20 text-sky-500 border-sky-500/30 font-semibold'
+                : rec?.status === 'leave' || rec?.status === 'absent'
                 ? 'bg-rose-500/15 text-rose-500 border-rose-500/25'
                 : 'bg-[var(--surface-subtle)] text-[var(--text-tertiary)] border-[var(--border-hairline)]';
             return <div key={d} className={`flex h-8 items-center justify-center rounded-xl border text-[11px] tabular ${cls}`}>{n}</div>;
           })}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => { onClose(); onEditRoji(worker); }} className="flex h-10 items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-semibold">
-            <Pencil className="h-3.5 w-3.5" /> Edit Roji
+        <div className="grid grid-cols-3 gap-2">
+          {onEditWorker && (
+            <button type="button" onClick={() => { onClose(); onEditWorker(worker); }} className="flex h-10 items-center justify-center gap-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[11px] font-semibold">
+              <Pencil className="h-3.5 w-3.5" /> Worker
+            </button>
+          )}
+          <button type="button" onClick={() => { onClose(); onEditRoji(worker); }} className="flex h-10 items-center justify-center gap-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[11px] font-semibold">
+            <Pencil className="h-3.5 w-3.5" /> Roji
           </button>
-          <button type="button" onClick={() => { onClose(); onAddAdvance(worker); }} className="flex h-10 items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-semibold">
+          <button type="button" onClick={() => { onClose(); onAddAdvance(worker); }} className="flex h-10 items-center justify-center gap-1 rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[11px] font-semibold">
             <Wallet className="h-3.5 w-3.5" /> Kharchi
           </button>
         </div>
